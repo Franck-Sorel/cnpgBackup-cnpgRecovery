@@ -1,0 +1,45 @@
+# Restore manifest for lightbridge-usage-db (Local Testing)
+# Note: Uses local-path storage class for k3d, no plugins (Phase 1 - recovery only)
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: lightbridge-usage-db-restore
+  namespace: converse
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.1-system-trixie
+  storage:
+    storageClass: local-path
+    size: 1Gi
+  resources:
+    limits:
+      cpu: 100m
+      memory: 256Mi
+    requests:
+      cpu: 50m
+      memory: 128Mi
+  postgresql:
+    shared_preload_libraries: ""
+  postgresUID: 26
+  postgresGID: 26
+  # Phase 1: NO plugins - recovery only (webhook blocks plugins + barmanObjectStore conflict)
+  # Phase 2 (after recovery): Uncomment below to enable WAL archiving
+  # plugins:
+  #   - name: barman-cloud.cloudnative-pg.io
+  #     isWALArchiver: true
+  #     parameters:
+  #       barmanObjectName: lightbridge-barman-store
+  #       serverName: lightbridge-usage-db-restore
+  bootstrap:
+    recovery:
+      source: lightbridge-usage-db-backup
+  externalClusters:
+    - name: lightbridge-usage-db-backup
+      plugin:
+        name: barman-cloud.cloudnative-pg.io
+        parameters:
+          barmanObjectName: lightbridge-barman-store
+          serverName: lightbridge-usage-db
