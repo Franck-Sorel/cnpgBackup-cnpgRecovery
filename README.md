@@ -93,10 +93,20 @@ Complete local testing setup guide including:
          secretAccessKey:
            name: lightbridge-cnpg-s3
            key: s3_secret_access_key
+         region:
+           name: lightbridge-cnpg-s3
+           key: s3_region_name
    EOF
    ```
 
-4. **Create Alias Services:**
+4. **Verify MinIO is Running:**
+   ```bash
+   kubectl get pods -n minio
+   # Should show minio-xxx-xxx Running and Ready
+   # If ImagePullBackOff, check registry settings or use a local registry
+   ```
+
+5. **Create Alias Services:**
    ```bash
    kubectl apply -f - <<EOF
    apiVersion: v1
@@ -181,6 +191,15 @@ Complete local testing setup guide including:
    - `cannot proceed with the backup as the cluster has no plugin configured` - Plugin not added to cluster
    - `exit status 1` in backup - Check ObjectStore configuration and network access
    - Recovery fails with "no backup found" - No valid backup exists in MinIO
+   - MinIO pods show `ImagePullBackOff` - Image not available in registry (use a different registry or image version)
+
+3. **MinIO Image Pull Issues**:
+   If MinIO fails to pull with `ImagePullBackOff`, check:
+   ```bash
+   kubectl describe pod -n minio | grep -A5 "Events:"
+   # Look for "not found" or "unauthorized" errors
+   ```
+   Solution: Use a specific older image version or set up a local registry
 
 ### Quick Recovery Test:
 
