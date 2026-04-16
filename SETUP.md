@@ -333,6 +333,44 @@ kubectl events -n converse --field-selector involvedObject.name=lightbridge-main
 kubectl logs -n cnpg-system -l app.kubernetes.io/name=barman-cloud
 ```
 
+### Common Local Testing Issues
+
+1. **Backup fails with "no plugin configured"**:
+   - Add barman-cloud plugin to the cluster:
+   ```bash
+   kubectl patch cluster lightbridge-main-db -n converse -p '{"spec":{"plugins":[{"name":"barman-cloud.cloudnative-pg.io","isWALArchiver":true,"parameters":{"barmanObjectName":"lightbridge-barman-store","serverName":"lightbridge-main-db"}}]}}' --type merge
+   ```
+
+2. **Backup fails with "exit status 1"**:
+   - Check ObjectStore configuration
+   - Verify network connectivity from CNPG pods to MinIO
+   - Check S3 credentials in secret
+
+3. **Recovery fails with "no backup found"**:
+   - Verify backup exists in MinIO bucket
+   - Check externalClusters plugin configuration
+
+4. **Cluster stuck in "Setting up primary"**:
+   - Check recovery pod logs: `kubectl logs -n cnpg-system -l app.kubernetes.io/name=barman-cloud`
+   - Verify barman-cloud sidecar is running in the pod
+
+---
+
+## Local Testing Summary
+
+| Test | Status | Notes |
+|------|--------|-------|
+| ArgoCD Install | ✅ | UI at localhost:8080 |
+| CNPG Operator | ✅ | Running in cnpg-system |
+| Barman-cloud Plugin | ✅ | Installed |
+| MinIO | ✅ | Running, bucket created |
+| Secrets | ✅ | lightbridge-cnpg-s3 created |
+| ObjectStore | ✅ | Configured |
+| Alias Services | ✅ | Created |
+| Test Clusters | ✅ | Running |
+| Backup | ⚠️ | Requires proper plugin config |
+| Recovery | ⏳ | Needs successful backup first |
+
 ---
 
 ## Notes

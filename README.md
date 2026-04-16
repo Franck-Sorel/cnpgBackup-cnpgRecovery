@@ -170,36 +170,69 @@ Complete local testing setup guide including:
 
 ## Testing Recovery Flow
 
-See SETUP.md for complete recovery testing procedure.
+### Important Notes for Local Testing:
+
+1. **Backup requires proper configuration**:
+   - The cluster must have barman-cloud plugin enabled
+   - The ObjectStore must be properly configured with valid S3 credentials
+   - Network connectivity to MinIO must work from the CNPG pods
+
+2. **Common Issues**:
+   - `cannot proceed with the backup as the cluster has no plugin configured` - Plugin not added to cluster
+   - `exit status 1` in backup - Check ObjectStore configuration and network access
+   - Recovery fails with "no backup found" - No valid backup exists in MinIO
 
 ### Quick Recovery Test:
 
-1. **Simulate failure:**
+1. **Ensure you have a backup**:
    ```bash
-   kubectl delete clusters.postgresql.cnpg.io lightbridge-main-db lightbridge-usage-db -n converse
+   # Add plugins to cluster for backup
+   kubectl patch cluster lightbridge-main-db -n converse -p '{"spec":{"plugins":[{"name":"barman-cloud.cloudnative-pg.io","isWALArchiver":true,"parameters":{"barmanObjectName":"lightbridge-barman-store","serverName":"lightbridge-main-db"}}]}}' --type merge
+   
+   # Create backup
+   kubectl apply -f - <<EOF
+   apiVersion: postgresql.cnpg.io/v1
+   kind: Backup
+   metadata:
+     name: lightbridge-main-db-backup
+     namespace: converse
+   spec:
+     cluster:
+       name: lightbridge-main-db
+     method: plugin
+     pluginConfiguration:
+       name: barman-cloud.cloudnative-pg.io
+   EOF
+   
+   # Verify backup succeeded
+   kubectl get backups.postgresql.cnpg.io -n converse
    ```
 
-2. **Deploy restore clusters (Phase 1):**
+2. **Simulate failure:**
+   ```bash
+   kubectl delete clusters.postgresql.cnpg.io lightbridge-main-db -n converse
+   ```
+
+3. **Deploy restore clusters (Phase 1):**
    ```bash
    kubectl apply -f lightbridge-main-db-restore.yaml
-   kubectl apply -f lightbridge-usage-db-restore.yaml
    ```
 
-3. **Wait for recovery:**
+4. **Wait for recovery:**
    ```bash
    kubectl get clusters.postgresql.cnpg.io -n converse -w
    ```
 
-4. **Validate data:**
+5. **Validate data:**
    ```bash
-   kubectl exec -it lightbridge-main-db-restore-1 -n converse -- psql -U postgres -c "SELECT 1;"
+   kubectl exec -it lightbridge-main-db-restore-1 -n converse -- psql -U postgres -c "SELECT * FROM test_table;"
    ```
 
-5. **Enable WAL archiving (Phase 2):**
+6. **Enable WAL archiving (Phase 2):**
    - Uncomment plugins section in restore manifests
    - Apply changes
 
-6. **Switch traffic:**
+7. **Switch traffic:**
    - Update alias service selectors to point to restore clusters
 
 ## Storage Notes
